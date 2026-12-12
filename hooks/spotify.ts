@@ -153,5 +153,6 @@ function playerLines(status: Status, p: Player | null, one: boolean, columns: nu
 export const SETUP_TEXT = `Spotify setup (opened the dashboard in your browser)
   1. developer.spotify.com/dashboard → Create app. Any name and description.
   2. Redirect URI: ${REDIRECT}   API: Web API   → Save
+     127.0.0.1 is your own computer: Spotify sends the login back to Claude Code there.
   3. Copy the app's Client ID, then run:  /spotify setup <client-id>
 Each person uses their own app: Spotify allows only 5 extra users per app. Needs Spotify Premium.`

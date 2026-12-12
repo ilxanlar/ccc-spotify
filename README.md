@@ -59,6 +59,7 @@ Each person connects their own free Spotify developer app, because Spotify lets 
    spotify-player: Spotify setup (opened the dashboard in your browser)
      1. developer.spotify.com/dashboard → Create app. Any name and description.
      2. Redirect URI: http://127.0.0.1:8888/callback   API: Web API   → Save
+        127.0.0.1 is your own computer: Spotify sends the login back to Claude Code there.
      3. Copy the app's Client ID, then run:  /spotify setup <client-id>
    Each person uses their own app: Spotify allows only 5 extra users per app. Needs Spotify Premium.
    ```
@@ -72,6 +73,8 @@ Each person connects their own free Spotify developer app, because Spotify lets 
    Waiting for approval. If the browser can't reach http://127.0.0.1:8888/callback, copy its address bar and run: /spotify login <that URL>
    ```
 3. Approve in the browser. The tab shows "Connected. You can close this tab", and the status line starts showing your music.
+
+The redirect URI is the same for everyone. 127.0.0.1 always means the computer you're on: after you approve, Spotify sends your browser back there, and the mod listens on port 8888 for a few minutes to catch the login. Nothing goes through anyone else's server. If that port is busy, the browser shows an error page: copy its address and run `/spotify login <that URL>`.
 
 You can also put the Client ID in the plugin's settings (`/config`, or the screen `/plugin install` shows). The refresh token is kept in the macOS Keychain, and `/spotify logout` removes it.
 
