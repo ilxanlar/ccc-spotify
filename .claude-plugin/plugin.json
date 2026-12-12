@@ -1,0 +1,26 @@
+{
+  "name": "spotify-player",
+  "version": "0.1.0",
+  "description": "Spotify in Claude Code: what's playing and the current lyric under the prompt, search, playlists, queue, devices and lyrics in a pane, and a tool so Claude can play music for you.",
+  "author": {
+    "name": "ilxanlar"
+  },
+  "homepage": "https://github.com/ilxanlar/ccc-spotify",
+  "repository": "https://github.com/ilxanlar/ccc-spotify",
+  "keywords": [
+    "spotify",
+    "music",
+    "lyrics",
+    "status-line"
+  ],
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "clientId": {
+      "type": "string",
+      "title": "Spotify Client ID",
+      "description": "The Client ID of your own Spotify developer app. Leave empty and run /spotify setup to be walked through it.",
+      "default": ""
+    }
+  }
+}
