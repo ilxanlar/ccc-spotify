@@ -36,6 +36,7 @@ let access = { token: '', exp: 0 }
 let backoffUntil = 0
 let lastFetch = 0
 let dipUntil = 0
+let interactive = true // false under `claude -p`: no status line to feed, no one to dip for
 let fake: FakeSpotify | null = null
 // Lyrics of the current track, from lrclib.net (Spotify's API has none), or made up in mock mode.
 let lyrics: { uri: string; state: 'loading' | 'ok' | 'none' | 'error'; synced: boolean; lines: LyricLine[] } = { uri: '', state: 'none', synced: false, lines: [] }
@@ -147,7 +148,7 @@ async function finishLogin($: $, url: string): Promise<string> {
 }
 
 async function openUrl($: $, url: string) {
-  for (const cmd of [['open', url], ['xdg-open', url], ['cmd', '/c', 'start', '', url]]) {
+  for (const cmd of [['open', url], ['xdg-open', url], ['rundll32', 'url.dll,FileProtocolHandler', url]]) {
     try {
       if ((await $.process.run(cmd, { timeoutMs: 5000 })).exitCode === 0) return
     } catch {}
@@ -354,7 +355,7 @@ async function shuffle($: $, want?: boolean): Promise<string> {
 
 // Lower the music for a moment when Claude finishes a long turn or needs you.
 async function dip($: $) {
-  if ((await $.store.get('dip')) === 'off' || Date.now() < dipUntil) return
+  if (!interactive || (await $.store.get('dip')) === 'off' || Date.now() < dipUntil) return
   const p = await read($, player)
   if (!p?.isPlaying || p.volume === null) return
   const v = p.volume
@@ -587,6 +588,8 @@ export const register: Register = (on, opts) => {
     lyricsLine = (await $.store.get('lyricsLine')) !== 'off' // on by default
     const first: Status = fake ? 'connected' : await realStatus($)
     await update($, status, () => first)
+    interactive = e.isInteractive || e.surface !== null
+    if (!interactive) return started // the tool still works; it fetches on demand
     if ((await read($, status)) === 'connected') void poll($)
 
     // Poll every 2 s while playing, 10 s otherwise; redraw each second so the bar moves in between.

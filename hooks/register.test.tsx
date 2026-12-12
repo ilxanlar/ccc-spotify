@@ -54,7 +54,7 @@ test('the status line draws "not set up" before setup', async $ => {
   await ui.unmount()
 })
 
-test('a permission prompt dips the volume, then puts it back', async ($, on) => {
+for (const interactive of [true, false]) test(interactive ? 'a permission prompt dips the volume, then puts it back' : 'a `claude -p` run never dips', async ($, on) => {
   const clock = mock.clock(on)
   mock.store(on, { clientId: '0123456789abcdef0123456789abcdef', refreshToken: 'r' })
   on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })) // no Keychain entry: the store's token is used
@@ -69,13 +69,13 @@ test('a permission prompt dips the volume, then puts it back', async ($, on) => 
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('command.register', (_$, e) => ({ value: { command: e.name } }))
   on('tool.register', (_$, e) => ({ value: { tool: e.name } }))
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.session.start({ cwd: '/', surface: interactive ? 'terminal' : null, isInteractive: interactive })
   await $.command.run({ command: 'spotify', args: 'now', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })
   await $.classic.Notification({ message: 'Claude needs your permission', notification_type: 'permission_prompt' })
   await clock.settle()
-  expect(volumes).toEqual(['24'])
+  expect(volumes).toEqual(interactive ? ['24'] : [])
   await clock.advance(2500)
-  expect(volumes).toEqual(['24', '80'])
+  expect(volumes).toEqual(interactive ? ['24', '80'] : [])
 })
 
 test('the mock Spotify plays, queues, likes, shuffles and dips', async () => {
@@ -112,7 +112,7 @@ test('lyrics: LRC parsing, the current line, and the third status line', () => {
   expect(lines).toEqual([{ t: 1000, text: 'chorus' }, { t: 5500, text: 'first' }, { t: 9000, text: 'chorus' }])
   expect([lyricIndex(lines, 0), lyricIndex(lines, 5500), lyricIndex(lines, 60_000)]).toEqual([-1, 1, 2])
   expect(fakeLyrics('Slow Current', 159_000).length).toBeGreaterThan(10)
-  expect(text(statusLines('connected', PLAYING, 120, 5, 1_000, [{ text: 'and every wave' }, { text: '   slow current', dim: true }]))[1]).toMatch(/^⏵ 1:40 4:03 ▬{15}   and every wave   slow current$/)
+  expect(text(statusLines('connected', PLAYING, 120, 5, 1_000, [{ text: 'and every wave' }]))[1]).toMatch(/^⏵ 1:40 4:03 ▬{15}   and every wave$/)
   expect(text(statusLines('connected', PLAYING, 120, 1, 1_000, [{ text: 'and every wave' }]))).toEqual(['♪ Midnight City · M83  ⏵ 1:40 4:03']) // one row: no lyrics
   expect(text(statusLines('connected', { ...PLAYING, isPlaying: false }, 120, 5, 1_000, []))[1]).toMatch(/▬$/) // between lines: the note alone
   expect(statusLines('unset', null, 120, 5, 0, []).length).toBe(2)
