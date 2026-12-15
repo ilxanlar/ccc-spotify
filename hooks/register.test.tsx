@@ -118,3 +118,22 @@ test('lyrics: LRC parsing, the current line, and the third status line', () => {
   expect(statusLines('unset', null, 120, 5, 0, []).length).toBe(2)
   expect(text(statusLines('connected', PLAYING, 120, 5, 1_000))[1]).toMatch(/▬$/) // lyrics off or none
 })
+
+test('a mistyped Client ID is refused before the browser opens, also on a later /spotify login', async ($, on) => {
+  const good = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', bad = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+  mock.store(on, { clientId: bad })
+  const opened: string[] = []
+  on('process.run', (_$, e) => (e.argv[0] === 'open' && opened.push(e.argv[1]!), { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('http.fetch', (_$, e) => ({ value: { status: 400, ok: false, headers: {}, text: JSON.stringify({ error: JSON.stringify(e).includes(good) ? 'invalid_grant' : 'invalid_client' }) } }))
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  on('tool.register', (_$, e) => ({ value: { tool: e.name } }))
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  const run = async (args: string) => (await $.command.run({ command: 'spotify', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })) as { text: string }
+  expect((await run('login')).text).toContain("Spotify doesn't know the Client ID")
+  expect((await run('')).text).toContain('Not set up') // the bad ID was dropped
+  expect((await run(`setup ${bad}`)).text).toContain("Spotify doesn't know the Client ID")
+  expect(opened).toEqual([])
+  expect((await run(`setup ${good}`)).text).toContain('Client ID saved')
+  expect(opened.some(u => u.includes(`client_id=${good}`))).toBe(true)
+})

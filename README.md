@@ -52,18 +52,32 @@ To try it without Spotify at all, run `/spotify mock on` right after installing.
 
 Each person connects their own free Spotify developer app, because Spotify lets one app serve only its owner and 5 more people, and the unlimited tier is only for registered companies. There's no secret involved: login uses PKCE, which needs only the public Client ID.
 
+### Why do I need my own Spotify app?
+
+It sounds odd, but it's the normal way to use Spotify's API, and it's what keeps your account in your hands:
+
+- **Spotify requires it.** Any program that controls playback must be registered as an "app" on developer.spotify.com. Creating one is free, takes two minutes, and isn't publishing anything: it's a private entry in your own account.
+- **A shared app can't work.** Spotify lets an app in development mode serve only its owner and 5 other people, and lifts that limit only for registered companies. So each person registers their own.
+- **Nothing goes through us.** The mod talks to `accounts.spotify.com` and `api.spotify.com` directly from your computer. There is no server of ours, and the token Spotify gives you stays in your macOS Keychain.
+- **The Client ID isn't a password.** It's a public name for your app. Login uses PKCE, so no Client secret is needed: never paste the secret anywhere.
+- **You can switch it off any time.** `/spotify logout` deletes the token here; deleting the app in the dashboard, or removing it at spotify.com/account/apps, cuts access everywhere.
+
+### Steps
+
 1. Run `/spotify setup`. It opens the Spotify developer dashboard and prints the steps:
 
    ```
    > /spotify setup
    spotify-player: Spotify setup (opened the dashboard in your browser)
+   Why your own app: Spotify only lets a program control playback through an "app" registered on its developer site.
+   It's free, it belongs to you, and the mod talks to Spotify straight from your computer: no server of ours sees anything.
      1. developer.spotify.com/dashboard → Create app. Any name and description.
      2. Redirect URI: http://127.0.0.1:8888/callback   API: Web API   → Save
         127.0.0.1 is your own computer: Spotify sends the login back to Claude Code there.
-     3. Copy the app's Client ID, then run:  /spotify setup <client-id>
-   Each person uses their own app: Spotify allows only 5 extra users per app. Needs Spotify Premium.
+     3. Open the app's Settings, copy the Client ID (not the Client secret), then run:  /spotify setup <client-id>
+   To change it later, run /spotify setup <client-id> again. Each person uses their own app: Spotify allows only 5 extra users per app. Needs Spotify Premium.
    ```
-2. Paste the Client ID. The mod saves it and opens Spotify's approval page:
+2. Paste the Client ID. The mod checks with Spotify that the ID exists (a mistyped one is refused here, before the browser opens), saves it and opens Spotify's approval page:
 
    ```
    > /spotify setup <client-id>
@@ -403,6 +417,7 @@ The mod talks to Spotify (`accounts.spotify.com`, `api.spotify.com`) from your m
 | `Liking needs one more permission. Run /spotify login once.` | Your login is older than the like feature | `/spotify login` |
 | `Spotify asked to slow down. Try again in a few seconds.` | Too many requests in a short time | Wait a few seconds |
 | Status line's first line ends in `· offline` | Spotify can't be reached | It recovers by itself when the network is back |
+| `Spotify doesn't know the Client ID …` | The ID was copied wrong, or the app was deleted | Copy it again from the app's Settings and run `/spotify setup <client-id>`. `logout` keeps the ID; `setup` replaces it |
 | Spotify says `INVALID_CLIENT` or a redirect URI error | The app's redirect URI doesn't match | Add exactly `http://127.0.0.1:8888/callback` in the app's settings |
 
 ## Development

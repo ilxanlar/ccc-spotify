@@ -151,8 +151,10 @@ function playerLines(status: Status, p: Player | null, one: boolean, columns: nu
 }
 
 export const SETUP_TEXT = `Spotify setup (opened the dashboard in your browser)
+Why your own app: Spotify only lets a program control playback through an "app" registered on its developer site.
+It's free, it belongs to you, and the mod talks to Spotify straight from your computer: no server of ours sees anything.
   1. developer.spotify.com/dashboard → Create app. Any name and description.
   2. Redirect URI: ${REDIRECT}   API: Web API   → Save
      127.0.0.1 is your own computer: Spotify sends the login back to Claude Code there.
-  3. Copy the app's Client ID, then run:  /spotify setup <client-id>
-Each person uses their own app: Spotify allows only 5 extra users per app. Needs Spotify Premium.`
+  3. Open the app's Settings, copy the Client ID (not the Client secret), then run:  /spotify setup <client-id>
+To change it later, run /spotify setup <client-id> again. Each person uses their own app: Spotify allows only 5 extra users per app. Needs Spotify Premium.`

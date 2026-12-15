@@ -102,9 +102,34 @@ async function token($: $): Promise<string | null> {
   }
 }
 
+// A mistyped ID passes isClientId but Spotify's approval page then shows only "client_id: Invalid".
+// A dummy code exchange tells them apart: invalid_client for an unknown ID, invalid_grant for a real one.
+async function unknownClient($: $, id: string): Promise<boolean> {
+  try {
+    const r = await $.http.fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code: 'check', redirect_uri: REDIRECT, client_id: id, code_verifier: randomString(48) }).toString(),
+    })
+    return /invalid_client/.test(r.text ?? '')
+  } catch {
+    return false // offline: let the browser try
+  }
+}
+
+const UNKNOWN_CLIENT = (id: string) =>
+  `Spotify doesn't know the Client ID ${id}. It was probably copied wrong.\n` +
+  'Open your app at developer.spotify.com/dashboard → Settings, copy the Client ID again, then run: /spotify setup <client-id>'
+
 async function login($: $): Promise<string> {
   const id = await clientId($)
   if (!id) return 'No Client ID yet. Run /spotify setup first.'
+  if (await unknownClient($, id)) {
+    await $.store.delete('clientId') // so status says "not set up" and points at /spotify setup
+    const after: Status = (await clientId($)) ? 'disconnected' : 'unset'
+    await update($, status, () => after)
+    return UNKNOWN_CLIENT(id) + (options.clientId === id ? '\n(This ID comes from the plugin settings in /config: fix or clear it there.)' : '')
+  }
   const verifier = randomString(48)
   const state = randomString(16)
   await $.store.set('pending', { verifier, state })
@@ -612,6 +637,7 @@ export const register: Register = (on, opts) => {
         return { text: SETUP_TEXT }
       }
       if (!isClientId(arg)) return { text: `That doesn't look like a Client ID (32 letters and digits). Copy it from your app's page in the dashboard.` }
+      if (await unknownClient($, arg)) return { text: UNKNOWN_CLIENT(arg) }
       await $.store.set('clientId', arg)
       await forget($)
       await update($, status, () => 'disconnected')
