@@ -97,58 +97,55 @@ export function fmt(ms: number): string {
 
 export type Seg = { text: string; color?: string; dim?: boolean }
 
+// What gives way when the line is too narrow, first to last. The liked dot, track, artist, ⏵/⏸ and time always stay.
+const DROP = ['album', 'shuffle', 'device', 'volume', 'hint', 'lyric'] as const
+type Part = (typeof DROP)[number]
+// Between parts: a bar in the theme's `subtle` color, a step grayer than the dim text around it.
+const SEP: Seg = { text: ' | ', color: 'subtle' }
+
 /**
- * The rows under the prompt: the track and its details, then time, progress and, with the lyrics line on
- * (`lyric` not undefined), the lyric being sung. One row when narrow or short on room.
+ * The one row under the prompt: track, artist, album and the lyric being sung on the left,
+ * time, shuffle, volume and device (or "paused") pinned to the right edge. Parts drop in DROP order until it fits.
  */
 export function statusLines(status: Status, p: Player | null, columns: number, room: number, now: number, lyric?: Seg[]): Seg[][] {
   if (room < 1) return []
-  return playerLines(status, p, columns < 80 || room < 2, columns, now, lyric)
-}
-
-function playerLines(status: Status, p: Player | null, one: boolean, columns: number, now: number, lyric?: Seg[]): Seg[][] {
-  const pair = (a: Seg[], b: Seg[]) => (one ? [a] : [a, b])
-  if (status === 'unset')
-    return pair(
-      [{ text: '♪ ', dim: true }, { text: 'Spotify' }, { text: ' · not set up', dim: true }],
-      [{ text: 'run ', dim: true }, { text: '/spotify setup' }, { text: ' (uses your own free Spotify app)', dim: true }],
-    )
-  if (status === 'disconnected')
-    return pair(
-      [{ text: '♪ ', dim: true }, { text: 'Spotify' }, { text: ' · not connected', dim: true }],
-      [{ text: 'run ', dim: true }, { text: '/spotify login' }, { text: ' to connect (Premium required)', dim: true }],
-    )
-  if (!p?.track)
-    return pair(
-      [{ text: '♪ ', dim: true }, { text: 'Spotify' }, { text: ' · nothing playing', dim: true }],
-      [{ text: '! ', color: 'yellow' }, { text: 'no active device. Open Spotify, or ', dim: true }, { text: '/spotify device' }, { text: ' to pick one', dim: true }],
-    )
+  columns -= 1 // a full-width line can wrap; keep one cell free
+  const note = (what: string, hint: string): Seg[][] => {
+    const line: Seg[] = [{ text: '○ ', dim: true }, { text: 'Spotify' }, SEP, { text: what, dim: true }]
+    const full: Seg[] = [...line, SEP, { text: hint, dim: true }]
+    return [cells(full) <= columns ? full : line]
+  }
+  if (status === 'unset') return note('not set up', 'run /spotify setup (uses your own free Spotify app)')
+  if (status === 'disconnected') return note('not connected', 'run /spotify login to connect (Premium required)')
+  if (!p?.track) return note('nothing playing', 'no active device. Open Spotify, or /spotify device to pick one')
 
   const t = p.track
   const pos = Math.min(t.durationMs, p.progressMs + (p.isPlaying ? now - p.at : 0))
-  const offline = status === 'offline' ? ' · offline' : ''
-  const heart: Seg = p.liked === undefined ? { text: '♪ ', color: p.isPlaying ? 'green' : undefined, dim: !p.isPlaying } : { text: '❤ ', color: p.liked ? 'red' : undefined, dim: !p.liked }
-  const icon: Seg = p.isPlaying ? { text: '⏵ ', color: 'green' } : { text: '⏵ ', dim: true }
-
-  if (one) return [[heart, { text: t.name, dim: !p.isPlaying }, { text: ` · ${t.artist}  `, dim: true }, icon, { text: `${fmt(pos)} `, dim: !p.isPlaying }, { text: `${fmt(t.durationMs)}${offline}`, dim: true }]]
-
-  const width = Math.max(4, Math.min(15, Math.floor((columns - 60) / 2)))
-  const filled = t.durationMs ? Math.round((pos / t.durationMs) * width) : 0
-  const extra = p.isPlaying
-    ? [p.shuffle ? '⇄ shuffle' : '', p.volume === null ? '' : `vol ${p.volume}`, p.device ?? ''].filter(Boolean).join(' · ')
-    : 'paused · /spotify play to resume'
-  return [
-    [heart, { text: t.name, dim: !p.isPlaying }, { text: [` · ${t.artist}`, t.album, extra, offline && 'offline'].filter(Boolean).join(' · '), dim: true }],
-    [
-      icon,
-      { text: `${fmt(pos)} ` },
-      { text: `${fmt(t.durationMs)} `, dim: true },
-      { text: '▬'.repeat(filled), color: p.isPlaying ? 'green' : undefined, dim: !p.isPlaying },
-      { text: '▬'.repeat(width - filled), dim: true },
-      ...(lyric?.length ? [{ text: '   ' }, ...lyric] : []),
-    ],
-  ]
+  const heart: Seg = p.liked && p.isPlaying ? { text: '● ', color: 'red' } : { text: p.liked ? '● ' : '○ ', dim: true } // paused: all gray
+  const build = (hide: Set<Part>) => {
+    const left: Seg[] = [heart, { text: t.name, dim: !p.isPlaying }, SEP, { text: t.artist, dim: true }]
+    if (!hide.has('album') && t.album) left.push(SEP, { text: t.album, dim: true })
+    if (!hide.has('lyric') && lyric?.length) left.push({ text: '   ♪ ', dim: true }, ...lyric.map(s => ({ ...s, dim: true }))) // lyric in the artist's dim color
+    const extra = p.isPlaying
+      ? [!hide.has('shuffle') && p.shuffle && '%', !hide.has('volume') && p.volume !== null && `Vol. ${p.volume}`, !hide.has('device') && p.device]
+      : ['paused', !hide.has('hint') && '/spotify play to resume']
+    const tail = [...extra, status === 'offline' && 'offline'].filter((x): x is string => !!x).flatMap(x => [SEP, { text: x, dim: true }])
+    const right: Seg[] = [{ text: p.isPlaying ? '⏵ ' : '⏸ ' }, { text: fmt(pos), dim: !p.isPlaying }, { text: ` ${fmt(t.durationMs)}`, dim: true }, ...tail]
+    return { left, right, fits: cells(left) + 2 + cells(right) <= columns }
+  }
+  const hide = new Set<Part>()
+  for (const part of DROP) if (!build(hide).fits) hide.add(part)
+  // Hiding a later part can free room for an earlier one: put back what fits, most important first.
+  for (const part of [...hide].reverse()) {
+    hide.delete(part)
+    if (!build(hide).fits) hide.add(part)
+  }
+  const { left, right } = build(hide)
+  return [[...left, { text: ' '.repeat(Math.max(1, columns - cells(left) - cells(right))) }, ...right]]
 }
+
+// shortcut: counts code points, so wide (CJK, emoji) titles are under-measured; upgrade to a cell-width count if they misalign
+const cells = (segs: Seg[]) => segs.reduce((n, s) => n + [...s.text].length, 0)
 
 export const SETUP_TEXT = `Spotify setup (opened the dashboard in your browser)
 Why your own app: Spotify only lets a program control playback through an "app" registered on its developer site.

@@ -26,23 +26,22 @@ test('callback parsing', () => {
   expect(isClientId('nope')).toBe(false)
 })
 
-test('status lines: track, then time and progress', () => {
-  const rows = text(statusLines('connected', PLAYING, 120, 5, 3_000))
-  expect(rows[0]).toBe("♪ Midnight City · M83 · Hurry Up, We're Dreaming · vol 60 · MacBook Pro")
-  expect(rows[1]).toMatch(/^⏵ 1:42 4:03 ▬{15}$/)
+test('status line: paused, no device, not set up, no room, offline, liked', () => {
   expect(fmt(243_000)).toBe('4:03')
-})
-
-test('status lines: narrow, paused, no device, not set up, no room, liked', () => {
-  expect(text(statusLines('connected', PLAYING, 70, 5, 1_000))).toEqual(['♪ Midnight City · M83  ⏵ 1:40 4:03'])
-  expect(text(statusLines('connected', { ...PLAYING, isPlaying: false }, 120, 5, 99_000))[0]).toMatch(/Dreaming · paused · \/spotify play to resume$/)
-  expect(text(statusLines('no-device', null, 120, 5, 0))[1]).toContain('no active device')
-  expect(text(statusLines('unset', null, 120, 5, 0))[1]).toContain('/spotify setup')
+  const paused = { ...PLAYING, isPlaying: false }
+  expect(text(statusLines('connected', paused, 120, 5, 99_000))[0]).toMatch(/^○ Midnight City \| M83 \| Hurry Up, We're Dreaming +⏸ 1:40 4:03 \| paused \| \/spotify play to resume$/)
+  expect(text(statusLines('connected', paused, 60, 5, 99_000))[0]).toMatch(/^○ Midnight City \| M83 +⏸ 1:40 4:03 \| paused$/)
+  expect(text(statusLines('no-device', null, 120, 5, 0))).toEqual(['○ Spotify | nothing playing | no active device. Open Spotify, or /spotify device to pick one'])
+  expect(text(statusLines('unset', null, 120, 5, 0))).toEqual(['○ Spotify | not set up | run /spotify setup (uses your own free Spotify app)'])
+  expect(text(statusLines('unset', null, 40, 5, 0))).toEqual(['○ Spotify | not set up'])
   expect(statusLines('connected', PLAYING, 120, 0, 0)).toEqual([])
-  expect(text(statusLines('offline', { ...PLAYING, volume: null, device: null }, 120, 5, 0))[0]).toBe("♪ Midnight City · M83 · Hurry Up, We're Dreaming · offline")
+  expect(text(statusLines('offline', { ...PLAYING, volume: null, device: null }, 120, 5, 0))[0]).toMatch(/^○ Midnight City \| M83 \| Hurry Up, We're Dreaming +⏵ 1:39 4:03 \| offline$/)
   const liked = statusLines('connected', { ...PLAYING, liked: true }, 120, 5, 0)[0]![0]!
   const notLiked = statusLines('connected', { ...PLAYING, liked: false }, 120, 5, 0)[0]![0]!
-  expect([liked.text, liked.color, notLiked.text, notLiked.dim]).toEqual(['❤ ', 'red', '❤ ', true])
+  expect([liked.text, liked.color, notLiked.text, notLiked.dim]).toEqual(['● ', 'red', '○ ', true])
+  const bright = (q: Player) => statusLines('connected', q, 120, 5, 0)[0]!.filter(x => !x.dim && x.color !== 'subtle' && x.text.trim()).map(x => x.text.trim())
+  expect(bright({ ...PLAYING, liked: true })).toEqual(['●', 'Midnight City', '⏵', '1:39']) // red dot, white ⏵
+  expect(bright({ ...PLAYING, liked: true, isPlaying: false })).toEqual(['⏸']) // paused: all gray but ⏸
 })
 
 test('the status line draws "not set up" before setup', async $ => {
@@ -107,16 +106,12 @@ test('the mock Spotify plays, queues, likes, shuffles and dips', async () => {
   expect(api('GET', '/nope').status).toBe(404)
 })
 
-test('lyrics: LRC parsing, the current line, and the third status line', () => {
+test('lyrics: LRC parsing and the current line', () => {
   const lines = parseLrc('[ar: x]\n[00:05.50] first\n[00:01.00][00:09.00] chorus\nno stamp')
   expect(lines).toEqual([{ t: 1000, text: 'chorus' }, { t: 5500, text: 'first' }, { t: 9000, text: 'chorus' }])
   expect([lyricIndex(lines, 0), lyricIndex(lines, 5500), lyricIndex(lines, 60_000)]).toEqual([-1, 1, 2])
   expect(fakeLyrics('Slow Current', 159_000).length).toBeGreaterThan(10)
-  expect(text(statusLines('connected', PLAYING, 120, 5, 1_000, [{ text: 'and every wave' }]))[1]).toMatch(/^⏵ 1:40 4:03 ▬{15}   and every wave$/)
-  expect(text(statusLines('connected', PLAYING, 120, 1, 1_000, [{ text: 'and every wave' }]))).toEqual(['♪ Midnight City · M83  ⏵ 1:40 4:03']) // one row: no lyrics
-  expect(text(statusLines('connected', { ...PLAYING, isPlaying: false }, 120, 5, 1_000, []))[1]).toMatch(/▬$/) // between lines: the note alone
-  expect(statusLines('unset', null, 120, 5, 0, []).length).toBe(2)
-  expect(text(statusLines('connected', PLAYING, 120, 5, 1_000))[1]).toMatch(/▬$/) // lyrics off or none
+  expect(text(statusLines('connected', PLAYING, 120, 5, 1_000, []))[0]).not.toContain('♪') // between lines: no lyric
 })
 
 test('a mistyped Client ID is refused before the browser opens, also on a later /spotify login', async ($, on) => {
@@ -136,4 +131,16 @@ test('a mistyped Client ID is refused before the browser opens, also on a later 
   expect(opened).toEqual([])
   expect((await run(`setup ${good}`)).text).toContain('Client ID saved')
   expect(opened.some(u => u.includes(`client_id=${good}`))).toBe(true)
+})
+
+test('status line: one line, parts drop in order when it is too narrow', () => {
+  const line = (cols: number, lyric?: { text: string }[]) => text(statusLines('connected', PLAYING, cols, 5, 1_000, lyric))
+  const wide = line(120, [{ text: 'and every wave just pulls me in' }])
+  expect(wide.length).toBe(1)
+  expect(wide[0]!.length).toBe(119)
+  expect(wide[0]).toMatch(/^○ Midnight City \| M83   ♪ and every wave just pulls me in +⏵ 1:40 4:03 \| Vol\. 60 \| MacBook Pro$/)
+  expect(line(70, [{ text: 'and every wave just pulls me in' }])[0]).toMatch(/^○ Midnight City \| M83 +⏵ 1:40 4:03 \| Vol\. 60 \| MacBook Pro$/)
+  expect(line(40)[0]).toMatch(/^○ Midnight City \| M83 +⏵ 1:40 4:03$/)
+  expect(line(140)[0]).toMatch(/^○ Midnight City \| M83 \| Hurry Up, We're Dreaming +⏵ 1:40 4:03 \| Vol\. 60 \| MacBook Pro$/) // no lyric: the album fits
+  expect(text(statusLines('connected', { ...PLAYING, shuffle: true }, 140, 5, 1_000))[0]).toMatch(/1:40 4:03 \| % \| Vol\. 60 \| MacBook Pro$/)
 })

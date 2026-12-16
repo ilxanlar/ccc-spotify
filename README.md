@@ -1,20 +1,18 @@
 # spotify-player for Claude Code
 
-spotify-player is a Claude Code mod that controls your Spotify account from the terminal. It shows what's playing in two lines under the prompt, opens a pane for search and your library, and lets Claude play music when you ask in plain words.
+spotify-player is a Claude Code mod that controls your Spotify account from the terminal. It shows what's playing in a line under the prompt and lets Claude play music when you ask in plain words.
 
 ```
-❤ Copper Rain · Velvet Static · Soft Machines · ⇄ shuffle · vol 60 · Mock Laptop
-⏵ 0:42 3:15 ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬   and every wave just pulls me in
+● Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 60 | Mock Laptop
 ```
 
 Sound plays on your Spotify app or speaker through Spotify Connect, not in the terminal. Everything runs through one slash command, `/spotify`, so the mod takes no other command names.
 
 | Part | What you get |
 | --- | --- |
-| Status line | Track, artist, album and liked heart; time and progress bar with shuffle, volume and device; the lyric being sung |
-| Lyrics | The line being sung at the end of the status line, and the whole lyrics in the pane |
+| Status line | One line: liked dot, track, artist and album, the lyric being sung, then time, shuffle, volume and device |
+| Lyrics | The line being sung, in the status line |
 | `/spotify` command | Play, pause, skip, volume, like, shuffle, lyrics, devices, setup |
-| Pane | Search, your playlists, the queue, your devices and lyrics, beside the chat |
 | Claude tool | "Play something calm", "like this song", "skip" |
 | Volume dip | The music dips when Claude finishes a long reply or asks for permission |
 | Mock mode | A fake Spotify for trying every feature without Premium |
@@ -94,57 +92,42 @@ You can also put the Client ID in the plugin's settings (`/config`, or the scree
 
 ## Status line
 
-The status line is two lines under the prompt. The mod asks Spotify every 2 seconds while music plays and every 10 seconds otherwise, and moves the bar on by itself in between. Your own status line, if you have one, stays above these lines.
+The status line is one line under the prompt. The mod asks Spotify every 2 seconds while music plays and every 10 seconds otherwise, and moves the time on by itself in between. Your own status line, if you have one, stays above it.
 
-| Line | Shows |
-| --- | --- |
-| 1 | ❤ (red: in Liked Songs; gray: not; ♪ while the mod is still checking), track · artist · album, then shuffle, volume and device, or "paused" |
-| 2 | ⏵ (green while playing, gray while paused), the time and the length (gray), a short progress bar (green for the played part, gray for the rest), then the line being sung |
+From left to right: `●` (red: in Liked Songs) or `○` (gray: not, or not known yet), track, artist and album, then `♪` and the line being sung. Pinned to the right edge: ⏵ while playing or ⏸ while paused (white in both), the time as `0:42 3:15` (played, then length), then `%` when shuffle is on, the volume as `Vol. 60`, and the device. While paused, "paused | /spotify play to resume" takes the place of shuffle, volume and device. "offline" is added when Spotify can't be reached.
 
-Between lyric lines, and for tracks with no lyrics, the line ends after the bar. Every icon is one character, one cell wide, so nothing shifts as states change.
+Only the track name and the time played are in normal text; everything else is gray. The `|` between parts is a step grayer still (the theme's `subtle` color). While paused, everything but ⏸ is gray, the `●` too.
 
-**Playing, liked, shuffle on**
+The icons are `●` `○` `♪` `⏵` `⏸`; the rest is plain text. `●` and `○` are in all the common terminal fonts; `♪` in all but SF Mono. `⏵` and `⏸` are in none of Menlo, SF Mono, Hack, Cascadia or DejaVu, so the terminal borrows them from another font: they can look a little different, and the right edge can be a cell off.
 
-```
-❤ Copper Rain · Velvet Static · Soft Machines · ⇄ shuffle · vol 60 · Mock Laptop
-⏵ 0:42 3:15 ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬   and every wave just pulls me in
-```
-
-**Paused, between lyric lines** (heart, ⏵, track and bar are gray)
+When the line doesn't fit, parts give way in this order: album, `%`, device, volume, "/spotify play to resume", lyric. The liked dot, track, artist, ⏵/⏸ and time always stay. Between lyric lines, and for tracks with no lyrics, there is no `♪`.
 
 ```
-❤ Copper Rain · Velvet Static · Soft Machines · paused · /spotify play to resume
-⏵ 0:42 3:15 ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
+150 ● Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 60 | Mock Laptop
+110 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in         ⏵ 0:42 3:15 | Vol. 60 | Mock Laptop
+ 95 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in        ⏵ 0:42 3:15 | Vol. 60
+ 80 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in  ⏵ 0:42 3:15
+ 45 ● Copper Rain | Velvet Static   ⏵ 0:42 3:15
 ```
 
-**Narrow terminal (under 80 columns): one line, no lyrics**
+**Paused**
 
 ```
-❤ Copper Rain · Velvet Static  ⏵ 0:42 3:15
+120 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in       ⏸ 0:42 3:15 | paused | /spotify play to resume
+ 60 ● Copper Rain | Velvet Static         ⏸ 0:42 3:15 | paused
 ```
 
-**Spotify open nowhere**
+**Nothing playing, not set up, or logged out** (the hint after the second `|` gives way first)
 
 ```
-♪ Spotify · nothing playing
-! no active device. Open Spotify, or /spotify device to pick one
-```
-
-**Not set up, or logged out**
-
-```
-♪ Spotify · not set up
-run /spotify setup (uses your own free Spotify app)
-```
-
-```
-♪ Spotify · not connected
-run /spotify login to connect (Premium required)
+○ Spotify | nothing playing | no active device. Open Spotify, or /spotify device to pick one
+○ Spotify | not set up | run /spotify setup (uses your own free Spotify app)
+○ Spotify | not connected | run /spotify login to connect (Premium required)
 ```
 
 ## The /spotify command
 
-`/spotify` alone opens the pane. Every other action is a subcommand, and autocomplete shows the list as you type.
+`/spotify` alone shows the usage. Every action is a subcommand, and autocomplete shows the list as you type.
 
 | Subcommand | Does |
 | --- | --- |
@@ -153,7 +136,6 @@ run /spotify login to connect (Premium required)
 | `vol <0-100>` | Set the volume |
 | `like` · `unlike` | Save the current track to Liked Songs, or remove it |
 | `shuffle [on\|off]` | Toggle shuffle, or set it |
-| `lyrics` | Open the pane's Lyrics tab |
 | `lyrics line on\|off` | Show or hide the lyric at the end of the status line (on by default) |
 | `device [name]` | List devices, or move playback to one |
 | `now` | What's playing, in one line |
@@ -165,7 +147,7 @@ run /spotify login to connect (Premium required)
 
 ```
 > /spotify now
-Paused: Copper Rain · Velvet Static · Soft Machines (0:00/3:15) on Mock Laptop. uri spotify:track:t11
+Paused: Copper Rain · Velvet Static · Soft Machines (0:00 3:15) on Mock Laptop. uri spotify:track:t11
 > /spotify play
 Playing.
 > /spotify pause
@@ -191,7 +173,7 @@ Usage: /spotify vol <0-100>
 
 ```
 > /spotify like
-❤ Liked Copper Rain · Velvet Static
+● Liked Copper Rain · Velvet Static
 > /spotify unlike
 Removed Copper Rain from Liked Songs.
 > /spotify shuffle
@@ -217,116 +199,27 @@ Playing on Mock Laptop.
 
 Phones and some speakers refuse volume changes; the mod passes Spotify's answer on, as above.
 
-## The pane
-
-`/spotify` opens a pane beside the chat with five tabs, so you can keep working while you browse. The output below is the pane's text with each button shown in square brackets; in the terminal they are focusable buttons.
-
-| Key | Does |
-| --- | --- |
-| `1` `2` `3` `4` `5` | Search, Playlists, Queue, Devices, Lyrics |
-| Enter | Play the focused row, or open a playlist |
-| Tab | Move between rows |
-| `l` | Like the current track |
-| `s` | Toggle shuffle |
-| `n` | Load 10 more search results |
-| `b` | Back out of a playlist |
-| Esc | Close the pane |
-
-**1 Search** (Spotify returns up to 10 results per type)
-
-```
-[ [Search] ]   [ 2 Playlists ]   [ 3 Queue ]   [ 4 Devices ]   [ 5 Lyrics ]   [ l ❤ like ]   [ s ⇄ shuffle off ]
-search › calm
-Tracks
-[ Calm Refactor Lumen Drift  4:09 ]   [ +queue ]
-Playlists
-[ Calm Focus You (mock) · 5 tracks ]
-[ n  more results ]
-↵ play · tab to move · 1-5 tabs · esc close
-```
-
-**2 Playlists**
-
-```
-[ 1 Search ]   [ [Playlists] ]   [ 3 Queue ]   [ 4 Devices ]   [ 5 Lyrics ]   [ l ❤ like ]   [ s ⇄ shuffle off ]
-Your playlists
-[ Calm Focus 5 ]
-[ Upbeat Coding 4 ]
-[ Late Night Lo-fi 6 ]
-```
-
-**Inside a playlist** (Enter on a track plays the playlist from there)
-
-```
-[ ‹ back   Calm Focus ]
-[ Copper Rain Velvet Static  3:15 ]   [ +queue ]
-[ Calm Refactor Lumen Drift  4:09 ]   [ +queue ]
-[ Slow Current Neon Harbor  2:39 ]   [ +queue ]
-[ Dial Tone Velvet Static  3:33 ]   [ +queue ]
-[ Merge Conflict Lumen Drift  3:51 ]   [ +queue ]
-```
-
-**3 Queue** (read only: Spotify's API can't reorder or remove queue items)
-
-```
-[ 1 Search ]   [ 2 Playlists ]   [ [Queue] ]   [ 4 Devices ]   [ 5 Lyrics ]   [ l ❤ like ]   [ s ⇄ shuffle off ]
-Spotify's API can't reorder or remove queue items.
-Now playing
-  ⏵ Copper Rain  Velvet Static
-Next up
-  Harbor Lights  Neon Harbor
-  Calm Refactor  Lumen Drift
-  Slow Current  Neon Harbor
-  Dial Tone  Velvet Static
-  Merge Conflict  Lumen Drift
-```
-
-**4 Devices** (Enter moves playback there)
-
-```
-[ 1 Search ]   [ 2 Playlists ]   [ 3 Queue ]   [ [Devices] ]   [ 5 Lyrics ]   [ l ❤ like ]   [ s ⇄ shuffle off ]
-Spotify Connect
-[ ● Mock Laptop computer · 30 ]
-[ Mock Phone smartphone ]
-```
-
-**5 Lyrics**
-
-```
-[ 1 Search ]   [ 2 Playlists ]   [ 3 Queue ]   [ 4 Devices ]   [ [Lyrics] ]   [ l ❤ like ]   [ s ⇄ shuffle off ]
-Copper Rain · Velvet Static
-  we merged our hearts and lost the main
-  the harbor lights are low tonight
-⏵ and every wave just pulls me in
-  copper rain, copper rain
-  the static hums a song we knew
-  ...
-made-up lyrics (mock)
-```
-
 ## Lyrics
 
-The mod shows the words of the song in two places: at the end of the status line's second line, and in the Lyrics tab of the pane. Spotify's API has no lyrics, so they come from [lrclib.net](https://lrclib.net), a free community database with lyrics timed line by line.
+The mod shows the line being sung in the status line. Spotify's API has no lyrics, so they come from [lrclib.net](https://lrclib.net), a free community database with lyrics timed line by line.
 
-**Lyrics tab.** `/spotify lyrics`, or `5` in the pane, shows up to 15 lines. The line being sung is green with ⏵ in front, lines already sung are gray, and the view keeps the current line near the top as the song plays. Lyrics without timings are shown whole and marked "not synced".
-
-**Lyrics line.** On by default, at the end of the status line's second line. It needs room for two lines and a terminal 80 columns or wider.
+**Lyrics line.** On by default, after the artist in the status line, when the terminal is wide enough.
 
 ```
 > /spotify lyrics line off
 Lyrics line off.
 > /spotify lyrics line on
-Lyrics line on: the line being sung shows at the end of the status line, for songs with synced lyrics.
+Lyrics line on: the line being sung shows in the status line, for songs with synced lyrics.
 ```
 
-| Case | Lyrics line | Lyrics tab |
-| --- | --- | --- |
-| Synced lyrics | The line being sung | Lines with the current one green |
-| Between lines | Nothing after the bar | Last line stays green |
-| No lyrics at all | Left out | "No lyrics found for this track." |
-| Lyrics without timings | gray "lyrics not synced · /spotify lyrics shows them" | All lines, marked "not synced" |
-| Instrumental | (instrumental) | (instrumental) |
-| lrclib.net unreachable | gray "couldn't load lyrics" | "Couldn't reach lrclib.net. Press 5 to try again." |
+| Case | Lyrics line |
+| --- | --- |
+| Synced lyrics | The line being sung |
+| Between lines | No `♪`, nothing after the artist |
+| No lyrics at all | Left out |
+| Lyrics without timings | gray "lyrics not synced" |
+| Instrumental | (instrumental) |
+| lrclib.net unreachable | gray "couldn't load lyrics" |
 
 The mod looks lyrics up once per track: first an exact match on title, artist, album and length, then LRCLIB's search.
 
@@ -354,7 +247,7 @@ The mod gives Claude a `spotify` tool, so you can ask in plain words: "play some
 ⏺ spotify(action: "queue", query: "harbor lights")
   ⎿ Queued Harbor Lights · Neon Harbor
 ⏺ spotify(action: "like")
-  ⎿ ❤ Liked Copper Rain · Velvet Static
+  ⎿ ● Liked Copper Rain · Velvet Static
 ```
 
 ## Volume dip
@@ -364,18 +257,17 @@ The music drops to 30% of its volume for 2.5 seconds, then comes back, so you no
 - Claude finishes a reply that took more than 20 seconds.
 - Claude Code asks for your permission.
 
-While it dips, the volume on the first line drops, here from 60 to 18:
+While it dips, the volume in the status line drops, here from 60 to 18:
 
 ```
-❤ Copper Rain · Velvet Static · Soft Machines · vol 18 · Mock Laptop
-⏵ 0:42 3:15 ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬   and every wave just pulls me in
+● Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 18 | Mock Laptop
 ```
 
 It is on by default; `/spotify dip off` turns it off. Devices that refuse volume control, such as most phones, don't dip. If you change the volume yourself during the 2.5 seconds, the mod sets it back to the level from before the dip.
 
 ## Mock mode
 
-Mock mode swaps Spotify for a fake inside the mod, so every feature can be tried without Premium, a login or the network. No sound plays, but time moves: the progress bar runs and tracks end and advance.
+Mock mode swaps Spotify for a fake inside the mod, so every feature can be tried without Premium, a login or the network. No sound plays, but time moves: the time runs and tracks end and advance.
 
 ```
 > /spotify mock on
@@ -397,7 +289,7 @@ Set by Spotify's Web API (as of 2026):
 
 - Controlling playback needs Premium on the account that owns the Spotify app.
 - No recommendations, radio or audio features: Spotify removed them.
-- Only your own playlists list their tracks. Enter on someone else's playlist plays it whole.
+- Only your own playlists list their tracks; Claude can still play any playlist whole.
 - The queue can't be reordered or cleared.
 - Search returns at most 10 results per type at a time.
 
@@ -405,7 +297,7 @@ Set by Spotify's Web API (as of 2026):
 
 The mod talks to Spotify (`accounts.spotify.com`, `api.spotify.com`) from your machine, and to lrclib.net for lyrics. Nothing else is sent anywhere. The refresh token is kept in the macOS Keychain (service `claude-code-spotify-player`), and `/spotify logout` deletes it.
 
-**Lyrics.** While the lyrics line or tab is on (the line is on by default), each new track's title, artist, album and length are sent to lrclib.net, a third party. `/spotify lyrics line off` stops that unless you open the Lyrics tab. Lyrics are copyrighted by their authors; the mod only shows them to you.
+**Lyrics.** While the lyrics line is on (it is by default), each new track's title, artist, album and length are sent to lrclib.net, a third party. `/spotify lyrics line off` stops that. Lyrics are copyrighted by their authors; the mod only shows them to you.
 
 ## Troubleshooting
 
@@ -416,7 +308,7 @@ The mod talks to Spotify (`accounts.spotify.com`, `api.spotify.com`) from your m
 | `Cannot control device volume` | The device, often a phone, refuses volume changes | Change the volume on the device |
 | `Liking needs one more permission. Run /spotify login once.` | Your login is older than the like feature | `/spotify login` |
 | `Spotify asked to slow down. Try again in a few seconds.` | Too many requests in a short time | Wait a few seconds |
-| Status line's first line ends in `· offline` | Spotify can't be reached | It recovers by itself when the network is back |
+| Status line ends in `\| offline` | Spotify can't be reached | It recovers by itself when the network is back |
 | `Spotify doesn't know the Client ID …` | The ID was copied wrong, or the app was deleted | Copy it again from the app's Settings and run `/spotify setup <client-id>`. `logout` keeps the ID; `setup` replaces it |
 | Spotify says `INVALID_CLIENT` or a redirect URI error | The app's redirect URI doesn't match | Add exactly `http://127.0.0.1:8888/callback` in the app's settings |
 

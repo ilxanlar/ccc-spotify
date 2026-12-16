@@ -1,25 +1,22 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
-import type { Player, Row, Status, Tab, Track, View } from '../types'
+import type { Player, Status, Track } from '../types'
 import {
   API, PORT, REDIRECT, SETUP_TEXT, TOKEN_URL,
   authorizeUrl, challengeFor, fmt, isClientId, parseCallback, randomString, requestPath,
-  statusLines, toPlayer, toTrack,
+  statusLines, toPlayer,
 } from './spotify'
 import { FakeSpotify } from './fake'
 import { fakeLyrics, lyricIndex, parseLrc, type LyricLine } from './lyrics'
 
 type $ = EngineInterface
 const P = 'spotify-player'
-const PANE = 'spotify'
 const TOOL = 'spotify'
 const KEYCHAIN = ['-a', 'refresh-token', '-s', 'claude-code-spotify-player']
-const EMPTY: View = { tab: 'search', query: '', offset: 0, title: '', rows: [], message: '', isInside: false }
 
 const player = atom({ plugin: 'spotify-player', key: 'player' } as const, null, { shape: 'player-1' })
 const status = atom({ plugin: 'spotify-player', key: 'status' } as const, 'unset', { shape: 'status-1' })
-const view = atom({ plugin: 'spotify-player', key: 'view' } as const, EMPTY, { shape: 'view-1' })
 
 class SpotifyError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -169,7 +166,7 @@ async function finishLogin($: $, url: string): Promise<string> {
   await $.store.delete('pending')
   const me = await api($, 'GET', '/me').catch(() => null)
   await poll($)
-  return `Connected${me?.display_name ? ` as ${me.display_name}` : ''}. Try /spotify, or ask Claude to play something.`
+  return `Connected${me?.display_name ? ` as ${me.display_name}` : ''}. Try /spotify play, or ask Claude to play something.`
 }
 
 async function openUrl($: $, url: string) {
@@ -217,7 +214,7 @@ async function poll($: $) {
     const p = s ? toPlayer(s, Date.now()) : null
     if (p?.track) p.liked = await likedFor($, p.track.uri)
     await update($, player, () => p)
-    if (p?.track && (lyricsLine || (await read($, view)).tab === 'lyrics')) void loadLyrics($, p.track)
+    if (p?.track && lyricsLine) void loadLyrics($, p.track)
     await update($, status, () => (s?.item ? 'connected' : 'no-device'))
   } catch (err) {
     const code = err instanceof SpotifyError ? err.status : 0
@@ -269,27 +266,27 @@ async function loadLyrics($: $, t: Track) {
   $.ui.invalidate('ui.render')
 }
 
-/** What the status line's lyrics row says after its note; undefined drops the row. */
+/** What the status line shows after ♪: undefined for a track with no lyrics, [] between lines (both show no ♪). */
 function lyricRow(p: Player | null): { text: string; dim?: boolean }[] | undefined {
   if (!p?.track || lyrics.uri !== p.track.uri) return []
-  if (lyrics.state === 'none') return undefined // no lyrics at all: no lyrics row
+  if (lyrics.state === 'none') return undefined // no lyrics at all
   if (lyrics.state === 'error') return [{ text: "couldn't load lyrics", dim: true }]
-  if (lyrics.state === 'ok' && !lyrics.synced) return [{ text: 'lyrics not synced · /spotify lyrics shows them', dim: true }]
+  if (lyrics.state === 'ok' && !lyrics.synced) return [{ text: 'lyrics not synced', dim: true }]
   const now = currentLyric(p)
-  if (!now?.text) return [] // between lines: the note alone
+  if (!now?.text) return [] // between lines
   return [{ text: now.text }]
 }
 
 /** The synced line being sung now, if any. */
-function currentLyric(p: Player | null): { index: number; text: string } | null {
+function currentLyric(p: Player | null): { text: string } | null {
   if (!p?.track || lyrics.uri !== p.track.uri || !lyrics.synced) return null
   const index = lyricIndex(lyrics.lines, p.progressMs + (p.isPlaying ? Date.now() - p.at : 0))
-  return index < 0 ? null : { index, text: lyrics.lines[index]!.text }
+  return index < 0 ? null : lyrics.lines[index]!
 }
 
 const pollSoon = ($: $) => void $.clock.after(400, () => void poll($))
 
-// ---------- actions (shared by commands, the pane and Claude's tool) ----------
+// ---------- actions (shared by commands and Claude's tool) ----------
 
 async function search($: $, q: string, type: string, limit = 10, offset = 0) {
   return api($, 'GET', `/search?${new URLSearchParams({ q, type, limit: String(limit), offset: String(offset) })}`)
@@ -368,7 +365,7 @@ async function like($: $, remove = false): Promise<string> {
   }
   likedCache = { uri: t.uri, liked: !remove }
   await update($, player, p => (p ? { ...p, liked: !remove } : p))
-  return remove ? `Removed ${t.name} from Liked Songs.` : `❤ Liked ${t.name} · ${t.artist}`
+  return remove ? `Removed ${t.name} from Liked Songs.` : `● Liked ${t.name} · ${t.artist}`
 }
 
 async function shuffle($: $, want?: boolean): Promise<string> {
@@ -395,125 +392,7 @@ async function dip($: $) {
 
 const fail = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
-// ---------- the pane ----------
-
-const setView = ($: $, patch: Partial<View>) => update($, view, v => ({ ...v, ...patch }))
-
-const trackRow = (t: any, group: string, i: number, context?: string): Row => ({
-  id: `${group}-${i}-${t.id ?? t.uri}`, group, kind: 'track', uri: t.uri, name: t.name,
-  sub: `${t.artists?.map((a: any) => a.name).join(', ') ?? ''}  ${fmt(t.duration_ms ?? 0)}`,
-  context, position: context ? i : undefined,
-})
-
-async function runSearch($: $, query: string, offset: number) {
-  if (!query.trim()) return
-  await setView($, { query, message: 'Searching…', isInside: false })
-  try {
-    const r = await search($, query, 'track,playlist,album', 10, offset)
-    const rows: Row[] = [
-      ...(r.tracks?.items ?? []).filter(Boolean).map((t: any, i: number) => trackRow(t, 'Tracks', offset + i)),
-      ...(r.playlists?.items ?? []).filter(Boolean).map((p: any, i: number): Row => ({
-        id: `pl-${offset + i}-${p.id}`, group: 'Playlists', kind: 'playlist', uri: p.uri, name: p.name,
-        sub: `${p.owner?.display_name ?? ''} · ${p.items?.total ?? p.tracks?.total ?? '?'} tracks`,
-      })),
-      ...(r.albums?.items ?? []).filter(Boolean).map((a: any, i: number): Row => ({
-        id: `al-${offset + i}-${a.id}`, group: 'Albums', kind: 'album', uri: a.uri, name: a.name,
-        sub: `${a.artists?.[0]?.name ?? ''} · ${String(a.release_date ?? '').slice(0, 4)}`,
-      })),
-    ]
-    await update($, view, v => ({ ...v, offset, message: rows.length ? '' : 'No results.', rows: offset ? [...v.rows, ...rows] : rows }))
-  } catch (err) {
-    await setView($, { message: fail(err) })
-  }
-}
-
-async function switchTab($: $, tab: Tab) {
-  await setView($, { tab, rows: [], message: 'Loading…', isInside: false, title: '' })
-  try {
-    if (tab === 'search') {
-      const v = await read($, view)
-      await setView($, { message: '' })
-      if (v.query) await runSearch($, v.query, 0)
-    } else if (tab === 'playlists') {
-      const r = await api($, 'GET', '/me/playlists?limit=50')
-      const rows: Row[] = (r?.items ?? []).filter(Boolean).map((p: any, i: number): Row => ({
-        id: `my-${i}-${p.id}`, group: 'Your playlists', kind: 'playlist', uri: p.uri, name: p.name,
-        sub: String(p.items?.total ?? p.tracks?.total ?? ''),
-      }))
-      await setView($, { rows, message: rows.length ? '' : 'No playlists yet.' })
-    } else if (tab === 'queue') {
-      const r = await api($, 'GET', '/me/player/queue')
-      const now = toTrack(r?.currently_playing)
-      const rows: Row[] = [
-        ...(now ? [{ id: 'now', group: 'Now playing', kind: 'info' as const, uri: now.uri, name: `⏵ ${now.name}`, sub: now.artist }] : []),
-        ...(r?.queue ?? []).slice(0, 30).map((t: any, i: number): Row => ({
-          id: `q-${i}-${t.uri}`, group: 'Next up', kind: 'info', uri: t.uri, name: t.name,
-          sub: t.artists?.[0]?.name ?? t.show?.name ?? '',
-        })),
-      ]
-      await setView($, { rows, message: rows.length ? "Spotify's API can't reorder or remove queue items." : 'The queue is empty.' })
-    } else if (tab === 'lyrics') {
-      await setView($, { message: '' })
-      const t = (await read($, player))?.track
-      if (t && lyrics.state === 'error' && lyrics.uri === t.uri) lyrics.uri = '' // try again
-      if (t) void loadLyrics($, t)
-    } else {
-      const list = await devices($)
-      const rows: Row[] = list.map((d: any): Row => ({
-        id: `dev-${d.id}`, group: 'Spotify Connect', kind: 'device', uri: d.id,
-        name: `${d.is_active ? '● ' : ''}${d.name}`, sub: `${String(d.type).toLowerCase()}${d.volume_percent == null ? '' : ` · ${d.volume_percent}`}`,
-      }))
-      await setView($, { rows, message: rows.length ? '' : "No devices. Open Spotify on one; it then shows up here." })
-    }
-  } catch (err) {
-    await setView($, { message: fail(err) })
-  }
-}
-
-async function openPlaylist($: $, row: Row) {
-  await setView($, { message: 'Loading…' })
-  try {
-    const id = row.uri.split(':').pop()
-    const r = await api($, 'GET', `/playlists/${id}/items?limit=50`)
-    const rows = (r?.items ?? [])
-      .map((x: any) => x?.item ?? x?.track)
-      .filter((t: any) => t?.uri)
-      .map((t: any, i: number) => trackRow(t, row.name, i, row.uri))
-    await setView($, {
-      rows, isInside: true, title: row.name,
-      message: rows.length ? '' : 'Spotify only lists tracks of playlists you own. Press ↵ on it in the list to play it.',
-    })
-  } catch (err) {
-    // Since Feb 2026, playlists you don't own return no items: fall back to playing it whole.
-    await setView($, { message: `${fail(err)}. Playing it whole instead.` })
-    await play($, { context_uri: row.uri }).catch(e => setView($, { message: fail(e) }))
-  }
-}
-
-async function activate($: $, row: Row) {
-  try {
-    if (row.kind === 'track') await play($, row.context ? { context_uri: row.context, offset: { position: row.position ?? 0 } } : { uris: [row.uri] })
-    else if (row.kind === 'album') await play($, { context_uri: row.uri })
-    else if (row.kind === 'playlist') {
-      const v = await read($, view)
-      if (v.tab === 'playlists' && !v.isInside) return openPlaylist($, row)
-      await play($, { context_uri: row.uri })
-    } else if (row.kind === 'device') {
-      await transfer($, row.uri)
-      await switchTab($, 'devices')
-    }
-  } catch (err) {
-    await setView($, { message: fail(err) })
-  }
-}
-
-const HELP = 'Usage: /spotify [play [song] | pause | next | prev | vol <0-100> | like | unlike | shuffle [on|off] | lyrics [line on|off] | device [name] | now | dip on|off | mock on|off | setup | login | logout]'
-
-async function openPane($: $): Promise<string> {
-  const opened = await $.ui.open({ id: PANE, title: 'Spotify', focus: true, closeOnEscape: true })
-  if (!(await read($, view)).rows.length) void switchTab($, (await read($, view)).tab)
-  return opened.isPlaced ? 'Spotify pane opened. Esc closes it.' : 'Spotify pane is waiting for a wider terminal.'
-}
+const HELP = 'Usage: /spotify [play [song] | pause | next | prev | vol <0-100> | like | unlike | shuffle [on|off] | lyrics line on|off | device [name] | now | dip on|off | mock on|off | setup | login | logout]'
 
 async function simpleCommand($: $, command: string, a: string): Promise<string> {
   if (command === 'play') return a ? playQuery($, a) : (await play($), 'Playing.')
@@ -528,11 +407,9 @@ async function simpleCommand($: $, command: string, a: string): Promise<string> 
       const t = (await read($, player))?.track
       if (lyricsLine && t) void loadLyrics($, t)
       $.ui.invalidate('ui.render')
-      return lyricsLine ? 'Lyrics line on: the line being sung shows at the end of the status line, for songs with synced lyrics.' : 'Lyrics line off.'
+      return lyricsLine ? 'Lyrics line on: the line being sung shows in the status line, for songs with synced lyrics.' : 'Lyrics line off.'
     }
-    if (a) return 'Usage: /spotify lyrics [line on|off]'
-    await update($, view, v => ({ ...v, tab: 'lyrics' as const, rows: [] }))
-    return openPane($)
+    return 'Usage: /spotify lyrics line on|off'
   }
   if (command === 'like' || command === 'unlike') return like($, command === 'unlike')
   if (command === 'shuffle') return a === 'on' || a === 'off' || !a ? shuffle($, a ? a === 'on' : undefined) : 'Usage: /spotify shuffle [on|off]'
@@ -551,26 +428,6 @@ async function simpleCommand($: $, command: string, a: string): Promise<string> 
   return `Playing on ${d.name}.`
 }
 
-/** The Lyrics tab: a window of lines around the one being sung, which is green. */
-function lyricsPane(p: Player | null, Text: any) {
-  const t = p?.track
-  if (!t) return <Text dimColor>Nothing is playing.</Text>
-  const head = <Text bold>{`${t.name} · ${t.artist}`}</Text>
-  if (lyrics.uri !== t.uri || lyrics.state === 'loading') return [head, <Text dimColor>Loading lyrics…</Text>]
-  if (lyrics.state === 'none') return [head, <Text dimColor>No lyrics found for this track.</Text>]
-  if (lyrics.state === 'error') return [head, <Text dimColor>Couldn't reach lrclib.net. Press 5 to try again.</Text>]
-  const now = currentLyric(p)?.index ?? -1
-  const start = lyrics.synced ? Math.max(0, now - 3) : 0
-  return [
-    head,
-    ...lyrics.lines.slice(start, start + 15).map((l, k) => {
-      const i = start + k
-      return <Text color={i === now ? 'green' : undefined} dimColor={lyrics.synced && i < now}>{`${i === now ? '⏵' : ' '} ${l.text}`}</Text>
-    }),
-    <Text dimColor>{`${lyrics.synced ? '' : 'not synced · '}${fake ? 'made-up lyrics (mock)' : 'lyrics from lrclib.net'}`}</Text>,
-  ]
-}
-
 export const register: Register = (on, opts) => {
   options = opts
 
@@ -580,8 +437,8 @@ export const register: Register = (on, opts) => {
     const started = await next(e)
     await $.command.register({
       name: 'spotify',
-      description: 'Spotify: open the player, or run a subcommand',
-      argumentHint: 'play [song] | pause | next | prev | vol <0-100> | like | shuffle | lyrics [line on|off] | device [name] | now | dip on|off | mock on|off | setup | login | logout',
+      description: 'Spotify: control playback from the prompt',
+      argumentHint: 'play [song] | pause | next | prev | vol <0-100> | like | shuffle | lyrics line on|off | device [name] | now | dip on|off | mock on|off | setup | login | logout',
       immediate: true,
     })
 
@@ -617,7 +474,7 @@ export const register: Register = (on, opts) => {
     if (!interactive) return started // the tool still works; it fetches on demand
     if ((await read($, status)) === 'connected') void poll($)
 
-    // Poll every 2 s while playing, 10 s otherwise; redraw each second so the bar moves in between.
+    // Poll every 2 s while playing, 10 s otherwise; redraw each second so the time moves in between.
     $.clock.every(1000, () => void (async () => {
       const s = await read($, status)
       if (s === 'unset' || s === 'disconnected') return
@@ -674,7 +531,7 @@ export const register: Register = (on, opts) => {
     const s = await read($, status)
     if (s === 'unset') return { text: 'Not set up. Run /spotify setup.' }
     if (s === 'disconnected') return { text: 'Not connected. Run /spotify login.' }
-    if (!sub) return { text: await openPane($) }
+    if (!sub) return { text: HELP }
     if (sub === 'now') return { text: await nowPlaying($) }
     try {
       return { text: await simpleCommand($, sub, arg) }
@@ -735,65 +592,6 @@ export const register: Register = (on, opts) => {
         {lines.map(segs => (
           <Text>{segs.map(s => <Text color={s.color} dimColor={s.dim}>{s.text}</Text>)}</Text>
         ))}
-      </Box>
-    )
-  })
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button, Input } = $.ui.resolve(e)
-    const v = await read($, view)
-    const s = await read($, status)
-    const tabs: [Tab, string, string][] = [['search', 'Search', '1'], ['playlists', 'Playlists', '2'], ['queue', 'Queue', '3'], ['devices', 'Devices', '4'], ['lyrics', 'Lyrics', '5']]
-    let group = ''
-
-    if (s === 'unset' || s === 'disconnected')
-      return (
-        <Box flexDirection="column">
-          <Text>{s === 'unset' ? 'Spotify is not set up yet.' : 'Spotify is not connected.'}</Text>
-          <Text dimColor>Run {s === 'unset' ? '/spotify setup' : '/spotify login'} in the prompt.</Text>
-        </Box>
-      )
-
-    return (
-      <Box flexDirection="column">
-        <Box flexDirection="row" gap={2}>
-          {tabs.map(([id, label, key]) => (
-            <Button key={`tab-${id}`} hotkey={key} onPress={() => void switchTab($, id)}>
-              {v.tab === id ? <Text bold>{`[${label}]`}</Text> : <Text dimColor>{`${key} ${label}`}</Text>}
-            </Button>
-          ))}
-          <Button key="like" hotkey="l" onPress={() => void like($).then(t => $.ui.toast(t), err => $.ui.toast(fail(err)))}><Text dimColor>l ❤ like</Text></Button>
-          <Button key="shuffle" hotkey="s" onPress={() => void shuffle($).then(t => $.ui.toast(t), err => $.ui.toast(fail(err)))}>
-            <Text dimColor>{`s ⇄ shuffle ${(await read($, player))?.shuffle ? 'on' : 'off'}`}</Text>
-          </Button>
-        </Box>
-        {v.tab === 'search' && (
-          <Input key="q" label="search " placeholder="song, artist, album, playlist" value={v.query} autoFocus submitLabel="search"
-            onSubmit={q => void runSearch($, q, 0)} />
-        )}
-        {v.isInside && <Button key="back" hotkey="b" onPress={() => void switchTab($, 'playlists')}>{`‹ back   ${v.title}`}</Button>}
-        {v.message !== '' && <Text dimColor>{v.message}</Text>}
-        {v.tab === 'lyrics' && lyricsPane(await read($, player), Text)}
-        {v.rows.map(row => {
-          const heading = row.group !== group && !v.isInside ? (group = row.group) : null
-          return (
-            <Box flexDirection="column">
-              {heading !== null && <Text dimColor>{heading}</Text>}
-              {row.kind === 'info' ? (
-                <Text>{`  ${row.name}  `}<Text dimColor>{row.sub}</Text></Text>
-              ) : (
-                <Box flexDirection="row" gap={1}>
-                  <Button key={row.id} onPress={() => void activate($, row)}>{row.name} <Text dimColor>{row.sub}</Text></Button>
-                  {row.kind === 'track' && <Button key={`q-${row.id}`} label="+queue" onPress={() => void queueAdd($, row.uri).then(t => $.ui.toast(t), err => $.ui.toast(fail(err)))} />}
-                </Box>
-              )}
-            </Box>
-          )
-        })}
-        {v.tab === 'search' && v.rows.length > 0 && (
-          <Button key="more" hotkey="n" onPress={() => void runSearch($, v.query, v.offset + 10)}>n  more results</Button>
-        )}
-        <Text dimColor>↵ play · tab to move · 1-5 tabs · esc close</Text>
       </Box>
     )
   })
