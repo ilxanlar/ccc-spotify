@@ -4,7 +4,7 @@ import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 import type { Player, Status, Track } from '../types'
 import {
   API, PORT, REDIRECT, SETUP_TEXT, TOKEN_URL,
-  authorizeUrl, challengeFor, fmt, isClientId, parseCallback, randomString, requestPath,
+  authorizeUrl, challengeFor, fmt, hearts, isClientId, marks, parseCallback, randomString, requestPath,
   statusLines, toPlayer,
 } from './spotify'
 import { FakeSpotify } from './fake'
@@ -365,7 +365,7 @@ async function like($: $, remove = false): Promise<string> {
   }
   likedCache = { uri: t.uri, liked: !remove }
   await update($, player, p => (p ? { ...p, liked: !remove } : p))
-  return remove ? `Removed ${t.name} from Liked Songs.` : `● Liked ${t.name} · ${t.artist}`
+  return remove ? `Removed ${t.name} from Liked Songs.` : `${marks.liked} Liked ${t.name} · ${t.artist}`
 }
 
 async function shuffle($: $, want?: boolean): Promise<string> {
@@ -472,6 +472,11 @@ export const register: Register = (on, opts) => {
     await update($, status, () => first)
     interactive = e.isInteractive || e.surface !== null
     if (!interactive) return started // the tool still works; it fetches on demand
+    if ((await $.session.info()).platform !== 'windows') { // Windows Terminal is UTF-8 and has no sh
+      const r = await $.process.run(['sh', '-c', 'printf "%s\\n%s\\n%s\\n%s" "$LC_ALL" "$LC_CTYPE" "$LANG" "$TERM"'], { timeoutMs: 2000 }).catch(() => null)
+      const [LC_ALL, LC_CTYPE, LANG, TERM] = (r?.stdout ?? '').split('\n')
+      Object.assign(marks, hearts({ LC_ALL, LC_CTYPE, LANG, TERM }))
+    }
     if ((await read($, status)) === 'connected') void poll($)
 
     // Poll every 2 s while playing, 10 s otherwise; redraw each second so the time moves in between.

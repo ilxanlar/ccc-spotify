@@ -103,6 +103,14 @@ type Part = (typeof DROP)[number]
 // Between parts: a bar in the theme's `subtle` color, a step grayer than the dim text around it.
 const SEP: Seg = { text: ' | ', color: 'subtle' }
 
+/** Liked / not-liked marks: ♥ ♡, or * · when the locale says the terminal is not UTF-8 (or TERM=dumb). No locale set counts as UTF-8. */
+export function hearts(env: Record<string, string | undefined>): { liked: string; notLiked: string } {
+  const locale = env.LC_ALL || env.LC_CTYPE || env.LANG
+  return env.TERM === 'dumb' || (locale && !/utf-?8/i.test(locale)) ? { liked: '*', notLiked: '·' } : { liked: '♥', notLiked: '♡' }
+}
+// Set once at startup from the terminal's env (the plugin runtime has no process.env).
+export const marks = hearts({})
+
 /**
  * The one row under the prompt: track, artist, album and the lyric being sung on the left,
  * time, shuffle, volume and device (or "paused") pinned to the right edge. Parts drop in DROP order until it fits.
@@ -111,7 +119,7 @@ export function statusLines(status: Status, p: Player | null, columns: number, r
   if (room < 1) return []
   columns -= 1 // a full-width line can wrap; keep one cell free
   const note = (what: string, hint: string): Seg[][] => {
-    const line: Seg[] = [{ text: '○ ', dim: true }, { text: 'Spotify' }, SEP, { text: what, dim: true }]
+    const line: Seg[] = [{ text: `${marks.notLiked}  `, dim: true }, { text: 'Spotify' }, SEP, { text: what, dim: true }]
     const full: Seg[] = [...line, SEP, { text: hint, dim: true }]
     return [cells(full) <= columns ? full : line]
   }
@@ -121,7 +129,7 @@ export function statusLines(status: Status, p: Player | null, columns: number, r
 
   const t = p.track
   const pos = Math.min(t.durationMs, p.progressMs + (p.isPlaying ? now - p.at : 0))
-  const heart: Seg = p.liked && p.isPlaying ? { text: '● ', color: 'red' } : { text: p.liked ? '● ' : '○ ', dim: true } // paused: all gray
+  const heart: Seg = p.liked && p.isPlaying ? { text: `${marks.liked}  `, color: 'red' } : { text: `${p.liked ? marks.liked : marks.notLiked}  `, dim: true } // paused: all gray
   const build = (hide: Set<Part>) => {
     const left: Seg[] = [heart, { text: t.name, dim: !p.isPlaying }, SEP, { text: t.artist, dim: true }]
     if (!hide.has('album') && t.album) left.push(SEP, { text: t.album, dim: true })
@@ -130,7 +138,10 @@ export function statusLines(status: Status, p: Player | null, columns: number, r
       ? [!hide.has('shuffle') && p.shuffle && '%', !hide.has('volume') && p.volume !== null && `Vol. ${p.volume}`, !hide.has('device') && p.device]
       : ['paused', !hide.has('hint') && '/spotify play to resume']
     const tail = [...extra, status === 'offline' && 'offline'].filter((x): x is string => !!x).flatMap(x => [SEP, { text: x, dim: true }])
-    const right: Seg[] = [{ text: p.isPlaying ? '⏵ ' : '⏸ ' }, { text: fmt(pos), dim: !p.isPlaying }, { text: ` ${fmt(t.durationMs)}`, dim: true }, ...tail]
+    // ⏵ blinks with the once-a-second redraw: shown on even seconds, a same-width blank on odd ones.
+    // shortcut: parity of the wall clock, so a late tick can hold a frame twice; count ticks instead if it stutters
+    const icon = p.isPlaying ? (Math.floor(now / 1000) % 2 ? '  ' : '⏵ ') : '⏸ '
+    const right: Seg[] = [{ text: icon }, { text: fmt(pos), dim: !p.isPlaying }, { text: ` ${fmt(t.durationMs)}`, dim: true }, ...tail]
     return { left, right, fits: cells(left) + 2 + cells(right) <= columns }
   }
   const hide = new Set<Part>()

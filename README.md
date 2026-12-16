@@ -3,7 +3,7 @@
 spotify-player is a Claude Code mod that controls your Spotify account from the terminal. It shows what's playing in a line under the prompt and lets Claude play music when you ask in plain words.
 
 ```
-● Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 60 | Mock Laptop
+♥ Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 60 | Mock Laptop
 ```
 
 Sound plays on your Spotify app or speaker through Spotify Connect, not in the terminal. Everything runs through one slash command, `/spotify`, so the mod takes no other command names.
@@ -94,35 +94,35 @@ You can also put the Client ID in the plugin's settings (`/config`, or the scree
 
 The status line is one line under the prompt. The mod asks Spotify every 2 seconds while music plays and every 10 seconds otherwise, and moves the time on by itself in between. Your own status line, if you have one, stays above it.
 
-From left to right: `●` (red: in Liked Songs) or `○` (gray: not, or not known yet), track, artist and album, then `♪` and the line being sung. Pinned to the right edge: ⏵ while playing or ⏸ while paused (white in both), the time as `0:42 3:15` (played, then length), then `%` when shuffle is on, the volume as `Vol. 60`, and the device. While paused, "paused | /spotify play to resume" takes the place of shuffle, volume and device. "offline" is added when Spotify can't be reached.
+From left to right: `♥` (red: in Liked Songs) or `♡` (gray: not, or not known yet), track, artist and album, then `♪` and the line being sung. Pinned to the right edge: ⏵ (blinking once a second) while playing or ⏸ while paused (white in both), the time as `0:42 3:15` (played, then length), then `%` when shuffle is on, the volume as `Vol. 60`, and the device. While paused, "paused | /spotify play to resume" takes the place of shuffle, volume and device. "offline" is added when Spotify can't be reached.
 
-Only the track name and the time played are in normal text; everything else is gray. The `|` between parts is a step grayer still (the theme's `subtle` color). While paused, everything but ⏸ is gray, the `●` too.
+Only the track name and the time played are in normal text; everything else is gray. The `|` between parts is a step grayer still (the theme's `subtle` color). While paused, everything but ⏸ is gray, the `♥` too.
 
-The icons are `●` `○` `♪` `⏵` `⏸`; the rest is plain text. `●` and `○` are in all the common terminal fonts; `♪` in all but SF Mono. `⏵` and `⏸` are in none of Menlo, SF Mono, Hack, Cascadia or DejaVu, so the terminal borrows them from another font: they can look a little different, and the right edge can be a cell off.
+The icons are `♥` `♡` `♪` `⏵` `⏸`; the rest is plain text. `♥` and `♡` are in all the common terminal fonts; if your locale isn't UTF-8 (or `TERM=dumb`), they become `*` and `·`; `♪` in all but SF Mono. `⏵` and `⏸` are in none of Menlo, SF Mono, Hack, Cascadia or DejaVu, so the terminal borrows them from another font: they can look a little different, and the right edge can be a cell off.
 
 When the line doesn't fit, parts give way in this order: album, `%`, device, volume, "/spotify play to resume", lyric. The liked dot, track, artist, ⏵/⏸ and time always stay. Between lyric lines, and for tracks with no lyrics, there is no `♪`.
 
 ```
-150 ● Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 60 | Mock Laptop
-110 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in         ⏵ 0:42 3:15 | Vol. 60 | Mock Laptop
- 95 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in        ⏵ 0:42 3:15 | Vol. 60
- 80 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in  ⏵ 0:42 3:15
- 45 ● Copper Rain | Velvet Static   ⏵ 0:42 3:15
+150 ♥ Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 60 | Mock Laptop
+110 ♥ Copper Rain | Velvet Static   ♪ and every wave just pulls me in         ⏵ 0:42 3:15 | Vol. 60 | Mock Laptop
+ 95 ♥ Copper Rain | Velvet Static   ♪ and every wave just pulls me in        ⏵ 0:42 3:15 | Vol. 60
+ 80 ♥ Copper Rain | Velvet Static   ♪ and every wave just pulls me in  ⏵ 0:42 3:15
+ 45 ♥ Copper Rain | Velvet Static   ⏵ 0:42 3:15
 ```
 
 **Paused**
 
 ```
-120 ● Copper Rain | Velvet Static   ♪ and every wave just pulls me in       ⏸ 0:42 3:15 | paused | /spotify play to resume
- 60 ● Copper Rain | Velvet Static         ⏸ 0:42 3:15 | paused
+120 ♥ Copper Rain | Velvet Static   ♪ and every wave just pulls me in       ⏸ 0:42 3:15 | paused | /spotify play to resume
+ 60 ♥ Copper Rain | Velvet Static         ⏸ 0:42 3:15 | paused
 ```
 
 **Nothing playing, not set up, or logged out** (the hint after the second `|` gives way first)
 
 ```
-○ Spotify | nothing playing | no active device. Open Spotify, or /spotify device to pick one
-○ Spotify | not set up | run /spotify setup (uses your own free Spotify app)
-○ Spotify | not connected | run /spotify login to connect (Premium required)
+♡ Spotify | nothing playing | no active device. Open Spotify, or /spotify device to pick one
+♡ Spotify | not set up | run /spotify setup (uses your own free Spotify app)
+♡ Spotify | not connected | run /spotify login to connect (Premium required)
 ```
 
 ## The /spotify command
@@ -173,7 +173,7 @@ Usage: /spotify vol <0-100>
 
 ```
 > /spotify like
-● Liked Copper Rain · Velvet Static
+♥ Liked Copper Rain · Velvet Static
 > /spotify unlike
 Removed Copper Rain from Liked Songs.
 > /spotify shuffle
@@ -247,7 +247,7 @@ The mod gives Claude a `spotify` tool, so you can ask in plain words: "play some
 ⏺ spotify(action: "queue", query: "harbor lights")
   ⎿ Queued Harbor Lights · Neon Harbor
 ⏺ spotify(action: "like")
-  ⎿ ● Liked Copper Rain · Velvet Static
+  ⎿ ♥ Liked Copper Rain · Velvet Static
 ```
 
 ## Volume dip
@@ -260,7 +260,7 @@ The music drops to 30% of its volume for 2.5 seconds, then comes back, so you no
 While it dips, the volume in the status line drops, here from 60 to 18:
 
 ```
-● Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 18 | Mock Laptop
+♥ Copper Rain | Velvet Static | Soft Machines   ♪ and every wave just pulls me in     ⏵ 0:42 3:15 | % | Vol. 18 | Mock Laptop
 ```
 
 It is on by default; `/spotify dip off` turns it off. Devices that refuse volume control, such as most phones, don't dip. If you change the volume yourself during the 2.5 seconds, the mod sets it back to the level from before the dip.
