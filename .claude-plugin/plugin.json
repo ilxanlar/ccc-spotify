@@ -1,6 +1,6 @@
 {
   "name": "spotify-player",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Spotify in Claude Code: what's playing and the current lyric in one line under the prompt, playback control from /spotify, and a tool so Claude can play music for you.",
   "author": {
     "name": "ilxanlar"
